@@ -187,7 +187,7 @@ After building, the base is picked automatically when connected, and the pages s
 
 #### 4. Check the driver settings
 
-TM Control writes the settings listed in the README's table to `tmhidusb\Parameters\<serial>` and
+TM Control writes the settings listed in [HOW-IT-WORKS.md](HOW-IT-WORKS.md#wheel-settings) to `tmhidusb\Parameters\<serial>` and
 restarts the base so the driver loads them. If `list-devices.ps1` shows the same value names for the new
 base, this should work as is. To confirm each setting:
 

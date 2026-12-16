@@ -1,134 +1,135 @@
-# TM Control
+<div align="center">
+  <img src="src/tmcontrol.png" alt="TM Control logo" width="200">
+  <h1>TM Control</h1>
+  <p><strong>A modern control panel for the Thrustmaster T300 RS wheel base.</strong></p>
 
-A modern replacement for Thrustmaster's control panel for the **T300 RS / T300 RS GT** wheel base.
-It does everything the old panel does, without opening Windows' "Game Controllers" dialog, in a
-custom-drawn dark/light UI.
+  <img src="https://img.shields.io/badge/C%23-239120?style=for-the-badge&logo=csharp&logoColor=white" alt="C#">
+  <img src="https://img.shields.io/badge/.NET_Framework_4-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET Framework 4">
+  <img src="https://img.shields.io/badge/Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows">
+</div>
 
-| Page | What it does |
-|---|---|
-| **Dashboard** | Live steering gauge with a drawing of the mounted rim, pedal telemetry, connected devices |
-| **Steering** | Rotation range, auto-center, overall strength, detailed gains (constant, periodic, spring, damper), boost |
-| **Pedals** | Live pedal bars with peak hold, 5 s telemetry, Separate / Combined pedal mode |
-| **Buttons** | Drawing of the mounted rim with every pressed button and D-pad direction lit up |
-| **Forces** | Thrustmaster's 12 force-feedback test effects plus a live steering view |
-| **About** | Driver package, driver and firmware versions, mounted rim |
+---
 
-The sidebar also has a button that opens Thrustmaster's own panel, a reload button and the dark mode switch.
+## Features
 
-> **Unofficial project.** TM Control is not affiliated with, endorsed by or supported by Thrustmaster or
-> Guillemot Corporation. Thrustmaster and the product names mentioned here are trademarks of their owners
-> and are used only to describe the hardware this app works with. Use at your own risk.
+| Wheel settings | Testing |
+| --- | --- |
+| 🔄 Rotation range from 40° to 1080° | 🎯 Live steering angle with a drawing of the mounted rim |
+| 💪 Overall force strength and detailed gains | 🦶 Pedal bars with peak hold and a 5-second trace |
+| 🧲 Auto-center by the game or by the wheel | 🔘 Button test that lights up the pressed button on the rim |
+| ⚡ Boost (constant + spring) | 📳 Thrustmaster's 12 force-feedback test effects |
+| 🦶 Separate or combined pedals | 🛞 Detects which rim is mounted |
 
-## Requirements
+TM Control replaces Thrustmaster's old control panel, so you no longer need Windows' "Game Controllers"
+dialog. Settings are saved in Thrustmaster's driver, so games use them too. The app has a dark and a light mode.
 
-- Windows 10 or 11, 64-bit (uses the .NET Framework 4 that ships with Windows)
-- Thrustmaster's force-feedback driver package for the T300 (tested with package 2.TTRS.2026, driver 2.11.57, firmware 34)
-- Admin rights for **Apply to wheel** (one Windows prompt)
+<p align="center">
+  <img src="docs/images/steering.png" alt="Steering page" width="32%">
+  <img src="docs/images/buttons.png" alt="Buttons page" width="32%">
+  <img src="docs/images/forces.png" alt="Forces page" width="32%">
+</p>
 
-## Build
+## How it talks to the wheel
 
-No SDK needed. Run:
-
+```mermaid
+graph LR
+    A[TM Control] -->|Windows joystick API| B[Steering, pedals, buttons]
+    A -->|HID commands| C[Wheel base: rotation, strength, auto-center]
+    A -->|Registry + reconnect| D[Thrustmaster driver: all settings]
+    A -->|DirectInput| E[Force tests, rim detection]
 ```
+
+Changes take effect on the wheel right away. **Apply to wheel** also saves them in the driver, which
+takes one Windows admin prompt and reconnects the wheel for a moment.
+
+## Getting started
+
+You need Windows 10 or 11 (64-bit) and [Thrustmaster's driver package](https://support.thrustmaster.com)
+for the T300 RS. Nothing else: the build uses the C# compiler that comes with Windows.
+
+**1. Clone the repository**
+
+```sh
+git clone https://github.com/MarcoAiche/TMControl.git
+cd TMControl
+```
+
+**2. Build**
+
+```sh
 build.cmd
 ```
 
-It uses the C# compiler that comes with Windows (`%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`),
-draws the icon and the rim images, embeds them and writes `TMControl.exe`.
+**3. Start**
 
-### Rim images
-
-The rims are drawn by `src\draw-rims.ps1` (original artwork, no product photos or logos). Their button
-positions match the `Rims` table in `src\TMControl.cs`, so the Buttons page highlights line up.
-## Project layout
-
-```
-TMControl\
-  build.cmd                 builds TMControl.exe
-  TMControl.exe
-  README.md                 this file
-  docs\ADDING-DEVICES.md    how to add rims and other wheel bases (e.g. T150)
-  src\
-    TMControl.cs            window, pages, input loop, drawing, rim table (images + button positions)
-    Devices.cs              supported wheel bases and rim names
-    DriverCfg.cs            settings stored by Thrustmaster's driver (registry) + elevated "--apply" helper
-    Hid.cs                  direct HID commands to the base (rotation, gain, auto-center) + firmware version
-    Ffb.cs                  force-feedback test effects through DirectInput
-    Rim.cs                  rim detection through Thrustmaster's DirectInput driver
-    make-icon.ps1           builds tmcontrol.ico and logo.png from tmcontrol.png
-    draw-rims.ps1           draws rim_gt.png / rim_open.png (the rim artwork)
-    tmcontrol.png           app icon artwork
-  tools\
-    list-devices.ps1        lists connected Thrustmaster devices: PID, firmware, reports, driver settings
-    record-buttons.ps1      records which button number each physical button sends
-    query-wheel.cs          asks the driver for rim code / wheel IDs (build with build-tools.cmd)
+```sh
+TMControl.exe
 ```
 
-## How it works
+> [!NOTE]
+> Close games and Thrustmaster's own panel before you click **Apply to wheel**. Thrustmaster's panel
+> writes its old values back when you click OK in it.
 
-### Live input
-`Joy` (TMControl.cs) reads the wheel through Windows' classic winmm joystick API every ~15 ms.
-On the T300: X = steering, Y = brake, Z = clutch (Slider 0), R = throttle (Rz), 13 buttons, one POV hat.
+## What got tested
 
-### Wheel settings
-Thrustmaster's kernel driver (`tmhidusb.sys`) keeps the wheel settings in
-`HKLM\SYSTEM\CurrentControlSet\Services\tmhidusb\Parameters\<base serial>`:
+Tested on one setup:
 
-| Setting | Registry values |
-|---|---|
-| Rotation | `DefaultWheelAngleInDegrees`, `DefaultWheelAngle` (= degrees / 1080 × 65535) |
-| Overall strength | `OverallGain` (0–10000) |
-| Detailed gains | `ConstantForceGain`, `PeriodicGain`, `SpringGain`, `DamperGain` (0–10000) |
-| Auto-center | `DefaultSpringIsPersistent` (1 = by the wheel), `DefaultSpringStiffness` (0–10000) |
-| Boost | `ConstantGainNominator/Denominator` and `SpringSatNominator/Denominator`: off = 1/2 and 5/6, on = 1/1 and 1/1 |
-| Pedal mode | `InputAxisRemap` (1 = combined) |
+| | |
+| --- | --- |
+| Base | T300 RS GT, firmware 34.00 |
+| Rims | T300 RS GT default wheel, TM Open Wheel |
+| Pedals | T3PA (three pedals) |
+| Driver | package 2.TTRS.2026, driver 2.11.57.0 |
+| System | Windows 11 Pro, 64-bit |
 
-The driver only loads these when the device starts, and it is what games and Thrustmaster's panel use.
-So **Apply to wheel** does two things:
+| Feature | Status |
+| --- | --- |
+| Steering angle and rotation range | ✅ Checked at the wheel's end stops |
+| Pedals (separate mode) | ✅ |
+| Switching between separate and combined pedals | ✅ Thrustmaster's panel shows the same mode |
+| Overall strength | ✅ Thrustmaster's panel shows the applied value |
+| Auto-center by the wheel | ✅ |
+| Boost | ✅ Thrustmaster's panel shows the applied value |
+| Force test effects | ✅ |
+| Buttons and D-pad on both rims | ✅ |
+| Rim detection (default rim, Open Wheel, no rim) | ✅ |
+| Versions on the About page | ✅ Match Thrustmaster's panel |
+| Pedal bars in combined mode | ⚠️ Match Thrustmaster's panel at rest; not checked while pressing |
+| Detailed gains (constant, periodic, spring, damper) | ⚠️ Saved in the driver; effect in games not checked |
+| Greyed-out view when the wheel is unplugged | ❓ Not tested |
+| Other bases (T150, TMX, T500 RS …) and other rims | ❓ Not supported yet, see below |
 
-1. Sends rotation, overall strength and auto-center straight to the base so they take effect at once
-   (`Hid.cs`, HID output report `0x60`).
-2. Relaunches `TMControl.exe --apply …` elevated, which writes the registry values and restarts the
-   wheel with `pnputil /restart-device` so the driver loads them. When the wheel reconnects, the app
-   sends its settings again.
+## Adding wheels
 
-### Direct commands (HID output report 0x60, 63 data bytes)
-Formats from the open-source Linux driver [hid-tmff2](https://github.com/Kimplul/hid-tmff2), confirmed on a T300 RS GT:
+TM Control only knows the T300 RS so far. Other rims and bases can be added: the hardware is defined
+in two places (`src\Devices.cs` and the rim table in `src\TMControl.cs`), and the `tools` folder has
+scripts that find the product ID, the rim code and the button numbers.
 
-| Command | Bytes |
-|---|---|
-| Open force feedback (needed before gain / spring work) | `01 05` |
-| Rotation | `08 11` + degrees × 60 (little endian) |
-| Overall gain | `02` + gain (0–255) |
-| Auto-center | `08 04 01 00`, then `08 03` + strength (little endian, 0–65535) |
+The step-by-step guide is in **[docs/ADDING-DEVICES.md](docs/ADDING-DEVICES.md)**:
 
-### Rim detection
-Thrustmaster's DirectInput driver (`tmpid.dll`) answers private `Escape` calls. Command `0x1003`
-(`ESCAPE_CMD_GET_DEFAULT_RIM_CODE`) returns the mounted rim: `0` none, `6` T300 RS GT rim, `9` TM Open Wheel.
-It needs an exclusive acquire, so the app only asks at startup, on reload, on reconnect and when its
-window is activated. `tools\query-wheel.exe` prints this and the other read-only IDs.
+- **New rim on a T300** (e.g. a Ferrari F1 or Sparco rim): find its code, name it, draw it, record and place its buttons
+- **Another base** (e.g. a T150): what probably works already, and what to check one step at a time
 
-### Force tests
-`Ffb.cs` plays Thrustmaster's own `.ffe` effect files through DirectInput, one at a time (the base has
-only a few effect slots). Effects play while the Forces page is open and the window is active.
+## Documentation
 
-### Versions (About page)
-- Package: uninstall entry "FFB Racing Wheel drivers", `DisplayVersion`
-- Driver: the wheel's device driver key, `DriverVersion`
-- Firmware: HID attributes version number (`0x2200` = 34.00)
+- [Adding rims and wheel bases](docs/ADDING-DEVICES.md)
+- [How it works](docs/HOW-IT-WORKS.md): driver settings, wheel commands, rim detection, button numbers
 
-The serial number shown by Thrustmaster's panel is not available through any documented path.
+<details>
+<summary><strong>Credits and disclaimer</strong></summary>
 
-## Credits
+- The wheel command formats come from the open-source Linux driver
+  [hid-tmff2](https://github.com/Kimplul/hid-tmff2). Only the protocol facts are used, no code.
+- The rim images are original drawings. No Thrustmaster photos or logos are included.
+- TM Control is an unofficial project. It is not affiliated with, endorsed by or supported by
+  Thrustmaster or Guillemot Corporation. Thrustmaster and the product names mentioned here are
+  trademarks of their owners and are used only to describe the hardware this app works with.
+  Use at your own risk.
 
-- Wheel command formats from [hid-tmff2](https://github.com/Kimplul/hid-tmff2) (GPL-2.0); only the protocol
-  facts are used, no code.
+</details>
 
-## License
+---
 
-MIT, see [LICENSE](LICENSE).
-
-## Settings files
-
-App settings (theme etc.) are stored in `%APPDATA%\TMControl\settings.ini`. Wheel settings live in the
-driver (see above).
+<div align="center">
+  Unofficial · Not affiliated with Thrustmaster · <a href="LICENSE">MIT License</a>
+</div>
