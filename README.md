@@ -47,6 +47,8 @@ takes one Windows admin prompt and reconnects the wheel for a moment.
 You need Windows 10 or 11 (64-bit) and [Thrustmaster's driver package](https://support.thrustmaster.com)
 for the T300 RS. Nothing else: the build uses the C# compiler that comes with Windows.
 
+The quickest way is to download `TMControl.exe` from the [latest release](https://github.com/MarcoAiche/TMControl/releases/latest) and run it. To build it yourself:
+
 **1. Clone the repository**
 
 ```sh
