@@ -15,8 +15,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyProduct("TM Control")]
 [assembly: System.Reflection.AssemblyDescription("Unofficial control panel for the Thrustmaster T300 RS wheel base")]
 [assembly: System.Reflection.AssemblyCopyright("MIT License")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.0.1.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.0.1.0")]
 
 namespace TMControl
 {
@@ -397,7 +397,8 @@ namespace TMControl
             }
 
             // force feedback: hold the wheel only while the Forces page is open and the window is active
-            if (page == 4 && ContainsFocus)
+            CheckGame();
+            if (page == 4 && ContainsFocus && !gameActive)
             {
                 if (!ffb.Ready && !ffbTried) { ffbTried = true; ffb.Start(Handle); }
                 if (ffb.Ready && wheel != null)
@@ -407,11 +408,13 @@ namespace TMControl
                         if ((pressed & (1u << i)) != 0) PlayEffect(i);
                 }
             }
-            else if (ffb.Ready || ffbTried) { ffb.Stop(); ffbTried = false; playing = -1; if (applied.Available) SendLive(live ?? applied); }
+            // leaving the page: close DirectInput completely, otherwise the driver keeps its idle spring off
+            else if (ffb.Ready || ffbTried) { ffb.Dispose(); ffbTried = false; playing = -1; }
 
             // the base forgets strength/auto-center when it restarts, so send the saved settings once per connection
             if (wheel == null) { sentOnConnect = false; if (!applying && page != 5) page = 0; }
-            else if (!sentOnConnect) { sentOnConnect = true; Rim.Poke(); if (applied.Available) SendLive(live ?? applied); }
+            // wheel (re)connected or app started: check for a running game first, and only then ask for the rim
+            else if (!sentOnConnect) { sentOnConnect = true; CheckGame(true); if (!knownGame) { rimAskedAt = DateTime.Now; Rim.Poke(); } }
             if (wheel != null)
             {
                 uint down = wheel.Buttons & ~prevButtons;
@@ -445,33 +448,85 @@ namespace TMControl
             if (ffb.Play(i)) { playing = i; playedAt = DateTime.Now; } else { playing = -1; Toast(ffb.Status); }
         }
 
-        protected override void OnActivated(EventArgs e)
-        {
-            base.OnActivated(e);
-            if (wheel != null && page != 4) Rim.Poke(); // re-check the rim when you come back to the app (not while Forces holds the wheel)
-        }
 
         protected override void OnDeactivate(EventArgs e)
         {
             base.OnDeactivate(e);
-            if (ffb.Ready) { ffb.Stop(); if (applied.Available) SendLive(live ?? applied); }
+            ffb.Dispose();
             ffbTried = false;
         }
 
-        protected override void OnFormClosed(FormClosedEventArgs e) { ffb.Dispose(); base.OnFormClosed(e); }
+        protected override void OnFormClosed(FormClosedEventArgs e) { ReleaseWheel(); base.OnFormClosed(e); }
 
         /// <summary>
-        /// Sends rotation, overall gain and auto-center straight to the wheel base. The base ignores gain/spring
-        /// until force feedback is "opened", so the open command goes first. Returns null on success.
+        /// Sends only the rotation straight to the base, so the new lock angle can be felt at once. Everything else
+        /// is applied by Thrustmaster's driver, which keeps the base's force-feedback state (idle spring, games) in sync.
         /// </summary>
-        static string SendLive(DriverCfg c)
+        static string SendRotation(DriverCfg c)
         {
-            var packets = new List<byte[]> { Hid.Open, Hid.Range(c.Angle), Hid.Gain(c.Gain) };
-            packets.AddRange(Hid.AutoCenter(c.AcByWheel, c.AcStrength));
-            return Hid.Send(packets.ToArray());
+            return Hid.Send(Hid.Range(c.Angle));
+        }
+
+        /// <summary>Releases the force-feedback test effects (the driver then restores the wheel's idle state).</summary>
+        void ReleaseWheel()
+        {
+            try { ffb.Dispose(); } catch { }
         }
 
         bool sentOnConnect;
+
+        // ---- game detection: a game (or another program) is using the wheel
+        bool gameActive, knownGame;
+        string gameName;
+        DateTime gameCheckAt = DateTime.MinValue;
+
+        /// <summary>
+        /// About every 2 s: a known sim racing game is running (Devices.KnownGames), or the last rim query found the
+        /// wheel held exclusively by another program. Games can't be inspected directly (anti-cheat), so these two
+        /// signals are used instead.
+        /// </summary>
+        void CheckGame(bool now = false)
+        {
+            if (!now && (DateTime.Now - gameCheckAt).TotalMilliseconds < 2000) return;
+            gameCheckAt = DateTime.Now;
+            string found = null;
+            if (wheel != null)
+            {
+                try
+                {
+                    foreach (var pr in System.Diagnostics.Process.GetProcesses())
+                    {
+                        string n; if (found == null && Devices.KnownGames.TryGetValue(pr.ProcessName, out n)) found = n;
+                        pr.Dispose();
+                    }
+                }
+                catch { }
+                knownGame = found != null;
+                if (found == null && Rim.HeldByOtherApp) found = "another program";
+            }
+            gameName = found;
+            gameActive = found != null;
+
+            // the rim couldn't be read while a game was running: read it now that the wheel is free again
+            if (wheel != null && !gameActive && Rim.Code == -1 && (DateTime.Now - rimAskedAt).TotalSeconds > 8)
+            {
+                rimAskedAt = DateTime.Now;
+                Rim.Poke();
+            }
+        }
+
+        DateTime rimAskedAt = DateTime.MinValue;
+        /// <summary>Greys out a card and blocks its controls while a game uses the wheel.</summary>
+        void LockArea(Graphics g, RectangleF r)
+        {
+            hits.RemoveAll(h => r.Contains(h.R.X + h.R.Width / 2, h.R.Y + h.R.Height / 2));
+            Fill(g, r, 16, Alpha(T.Panel, 175));
+            string note = "In use by " + (gameName ?? "a game");
+            float w = TextRenderer.MeasureText(note, fSmall).Width + 28;
+            var pill = new RectangleF(r.X + (r.Width - w) / 2, r.Y + r.Height / 2 - 15, w, 30);
+            Fill(g, pill, 15, T.Panel2);
+            StrC(g, note, fSmall, T.Text, pill);
+        }
 
         bool NoWheel { get { return wheel == null && !applying; } }
 
@@ -479,17 +534,18 @@ namespace TMControl
         void ReloadApp()
         {
             set.Save();
+            ReleaseWheel();
             try { System.Diagnostics.Process.Start(Application.ExecutablePath); } catch { Toast("Reload failed"); return; }
-            ffb.Dispose();
             Application.Exit();
         }
 
         void OpenTmPanel()
         {
             // release force feedback first so Thrustmaster's panel can use the wheel
-            if (ffb.Ready) ffb.Stop();
+            ffb.Dispose();
             ffbTried = true;
             if (!ffb.OpenVendorPanel(Handle)) Toast("Thrustmaster panel not available");
+            ffb.Dispose();   // the panel is modal; close our DirectInput connection again afterwards
             ffbTried = false;
             // pick up anything changed in Thrustmaster's panel
             applied = DriverCfg.Load(); pending = applied.Clone(); live = applied.Clone();
@@ -497,14 +553,14 @@ namespace TMControl
         }
 
         /// <summary>
-        /// Apply button: 1) send the live values to the base (instant, no admin), 2) relaunch this exe elevated with
-        /// "--apply ..." to store all values in the driver and reconnect the wheel so the driver reloads them.
+        /// Apply button: 1) send the rotation to the base (instant, no admin), 2) relaunch this exe elevated with
+        /// "--apply ..." to store all values in the driver and reconnect the wheel so the driver loads them.
         /// </summary>
         void ApplyToWheel()
         {
             if (applying || !pending.Available) return;
-            // 1) live: send rotation, overall strength and auto-center straight to the wheel base
-            string err = SendLive(pending);
+            // 1) live: send the rotation straight to the wheel base
+            string err = SendRotation(pending);
             // bases without the T300 command set still get their settings through the driver (step 2)
             if (err != null && err != Hid.NotSupported) { Toast("Could not reach the wheel: " + err); return; }
             live = pending.Clone();
@@ -874,7 +930,7 @@ namespace TMControl
         {
             Str(g, PageNames[page], fTitle, T.Text, x0 - 2, 30);
 
-            if (!NoWheel && pending != null && pending.Available && !pending.Same(applied))
+            if (!NoWheel && !gameActive && pending != null && pending.Available && !pending.Same(applied))
             {
                 var ab = new RectangleF(W - 32 - 176, 34, 176, 34);
                 Button(g, ab, applying ? "Applying…" : "Apply to wheel", true, ApplyToWheel);
@@ -1138,6 +1194,8 @@ namespace TMControl
             y += 24;
             Chip(g, new RectangleF(x, y, (w - 8) / 2, 36), "Off", !pending.Boost, () => pending.Boost = false);
             Chip(g, new RectangleF(x + (w - 8) / 2 + 8, y, (w - 8) / 2, 36), "On", pending.Boost, () => pending.Boost = true);
+
+            if (gameActive) { LockArea(g, M); LockArea(g, F); }
         }
         // Rotation chips + slider. Edits the driver's wheel angle when the Thrustmaster driver is present,
         // otherwise only the display range.
@@ -1242,6 +1300,7 @@ namespace TMControl
                     ? "Brake and throttle share one axis, for older games that read only one pedal axis. Pressing both at once cancels out."
                     : "Clutch, brake and throttle each have their own axis. Use this for modern games (default).",
                 fSmall, T.Muted, new RectangleF(x, y + 52, w, 50), StringAlignment.Near, StringAlignment.Near);
+            if (gameActive) LockArea(g, M);
         }
         readonly Font fBtn = new Font("Bahnschrift SemiBold", 22f, GraphicsUnit.Pixel);
         int lastButton = -1; DateTime lastButtonAt;
@@ -1427,6 +1486,7 @@ namespace TMControl
             Button(g, new RectangleF(x, by, 120, 40), "Stop", true, () => { ffb.StopAll(); playing = -1; });
             StrIn(g, "Hold the wheel. Effects use the strength set on the Steering page and only play while this window is active.",
                 fSmall, T.Muted, new RectangleF(x + 140, by, w - 140, 40), StringAlignment.Near, StringAlignment.Center);
+            if (gameActive) LockArea(g, c);
         }
 
         // Live steering next to the effects: gauge with the rim photo plus the angle over the last 5 s.

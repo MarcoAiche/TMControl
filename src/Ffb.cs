@@ -55,6 +55,8 @@ namespace TMControl
         public readonly List<FfbEffect> Effects = new List<FfbEffect>();
         public string Status = "Not started";
         public bool Ready { get { return acquired; } }
+        /// <summary>True while this app has a DirectInput device object for the wheel (counts as a force-feedback user).</summary>
+        public bool Holding { get { return dev != IntPtr.Zero; } }
 
         /// <summary>Folder with Thrustmaster's .ffe files (from the driver's registry entry, else the default install path).</summary>
         public static string EffectFolder()
@@ -123,9 +125,9 @@ namespace TMControl
             int hr = DirectInput8Create(Marshal.GetHINSTANCE(typeof(Ffb).Module), 0x0800, ref iid, out di, IntPtr.Zero);
             if (hr != 0) { Status = "DirectInput unavailable (0x" + hr.ToString("X8") + ")"; return false; }
             Guid inst;
-            if (FindDevice(out inst) == IntPtr.Zero) { Status = "No force-feedback wheel found"; return false; }
+            if (FindDevice(out inst) == IntPtr.Zero) { Status = "No force-feedback wheel found"; Fn<ReleaseD>(di, 2)(di); di = IntPtr.Zero; return false; }
             hr = Fn<CreateDeviceD>(di, 3)(di, ref inst, out dev, IntPtr.Zero);
-            if (hr != 0) { Status = "CreateDevice failed (0x" + hr.ToString("X8") + ")"; dev = IntPtr.Zero; return false; }
+            if (hr != 0) { Status = "CreateDevice failed (0x" + hr.ToString("X8") + ")"; dev = IntPtr.Zero; Fn<ReleaseD>(di, 2)(di); di = IntPtr.Zero; return false; }
             return true;
         }
 
@@ -247,7 +249,10 @@ namespace TMControl
             return Fn<CoopD>(dev, D_RunControlPanel)(dev, hwnd, 0) == 0;
         }
 
-        /// <summary>Releases the device and DirectInput.</summary>
+        /// <summary>
+        /// Releases the device and DirectInput completely. Only then does Thrustmaster's driver switch its idle spring
+        /// back on (just unacquiring is not enough). <see cref="Start"/> opens everything again when needed.
+        /// </summary>
         public void Dispose()
         {
             Stop();

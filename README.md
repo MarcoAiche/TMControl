@@ -19,9 +19,11 @@
 | Auto-center by the game or by the wheel | Button test that lights up the pressed button on the rim |
 | Boost (constant + spring) | Thrustmaster's 12 force-feedback test effects |
 | Separate or combined pedals | Detects which rim is mounted |
+| Locked while a game runs, so nothing disturbs its force feedback | Works next to running games |
 
 TM Control replaces Thrustmaster's old control panel, so you no longer need Windows' "Game Controllers"
-dialog. Settings are saved in Thrustmaster's driver, so games use them too. The app has a dark and a light mode.
+dialog. Settings are saved in Thrustmaster's driver, so games use them too. While a recognised game runs,
+TM Control locks its settings and doesn't touch the wheel. The app has a dark and a light mode.
 
 <p align="center">
   <img src="docs/images/steering.png" alt="Steering page" width="32%">
@@ -34,13 +36,14 @@ dialog. Settings are saved in Thrustmaster's driver, so games use them too. The 
 ```mermaid
 graph LR
     A[TM Control] -->|Windows joystick API| B[Steering, pedals, buttons]
-    A -->|HID commands| C[Wheel base: rotation, strength, auto-center]
+    A -->|HID command| C[Wheel base: rotation]
     A -->|Registry + reconnect| D[Thrustmaster driver: all settings]
     A -->|DirectInput| E[Force tests, rim detection]
 ```
 
-Changes take effect on the wheel right away. **Apply to wheel** also saves them in the driver, which
-takes one Windows admin prompt and reconnects the wheel for a moment.
+Rotation changes take effect on the wheel right away. **Apply to wheel** saves all settings in the
+driver, which takes one Windows admin prompt and reconnects the wheel for a moment; the driver then applies
+them, also in games.
 
 ## Getting started
 
@@ -69,8 +72,8 @@ TMControl.exe
 ```
 
 > [!NOTE]
-> Close games and Thrustmaster's own panel before you click **Apply to wheel**. Thrustmaster's panel
-> writes its old values back when you click OK in it.
+> Close Thrustmaster's own panel before you click **Apply to wheel**: it writes its old values back when
+> you click OK in it. Apply is hidden while a recognised game runs, because it reconnects the wheel.
 
 ## What got tested
 
@@ -93,6 +96,7 @@ Tested on one setup:
 | Auto-center by the wheel | ✅ |
 | Boost | ✅ Thrustmaster's panel shows the applied value |
 | Force test effects | ✅ |
+| Force feedback in games with TM Control open | ✅ See tested games below |
 | Buttons and D-pad on both rims | ✅ |
 | Rim detection (default rim, Open Wheel, no rim) | ✅ |
 | Versions on the About page | ✅ Match Thrustmaster's panel |
@@ -100,6 +104,22 @@ Tested on one setup:
 | Detailed gains (constant, periodic, spring, damper) | ⚠️ Saved in the driver; effect in games not checked |
 | Greyed-out view when the wheel is unplugged | ❓ Not tested |
 | Other bases (T150, TMX, T500 RS …) and other rims | ❓ Not supported yet, see below |
+
+### Tested games
+
+| Game | Status |
+| --- | --- |
+| Le Mans Ultimate (v1.5) | ✅ Force feedback works with TM Control open<br>✅ Starting TM Control while the game runs keeps the game's force feedback<br>✅ Settings are greyed out with "In use by Le Mans Ultimate"<br>⚠️ Rim shown again a few seconds after closing the game: not confirmed yet |
+
+These games are also recognised by their program name, but haven't been tested: rFactor 2, Assetto Corsa,
+Assetto Corsa Competizione, Assetto Corsa EVO, iRacing, Automobilista 2, RaceRoom, Project CARS 2,
+BeamNG.drive, DiRT Rally 2.0, EA SPORTS WRC, F1 24, F1 25, Forza Horizon 5, Euro Truck Simulator 2,
+American Truck Simulator and Richard Burns Rally. Their program names come from memory and may be wrong.
+
+For a game that isn't recognised, don't start TM Control, open the Forces page or click Apply while it
+runs: those briefly take the wheel and can cut the game's force feedback. Reading the wheel (steering,
+pedals, buttons) is always safe. To add a game, put its program name from Task Manager → Details into
+`KnownGames` in [`src/Devices.cs`](src/Devices.cs).
 
 ## Adding wheels
 

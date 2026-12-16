@@ -42,6 +42,33 @@ namespace TMControl
             { 9, "TM Open Wheel" },      // TM Open Wheel Add-On (confirmed)
         };
 
+        /// <summary>
+        /// Games recognised by process name (as in Task Manager > Details, without ".exe"). While one runs, TM Control
+        /// locks the wheel settings. Games not listed are still caught when the wheel is held exclusively.
+        /// </summary>
+        public static readonly Dictionary<string, string> KnownGames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "Le Mans Ultimate", "Le Mans Ultimate" },        // confirmed
+            { "rFactor2", "rFactor 2" },
+            { "acs", "Assetto Corsa" },
+            { "AC2-Win64-Shipping", "Assetto Corsa Competizione" },
+            { "AssettoCorsaEVO", "Assetto Corsa EVO" },
+            { "iRacingSim64DX11", "iRacing" },
+            { "AMS2AVX", "Automobilista 2" },
+            { "AMS2", "Automobilista 2" },
+            { "RRRE64", "RaceRoom" },
+            { "pCARS2AVX", "Project CARS 2" },
+            { "BeamNG.drive.x64", "BeamNG.drive" },
+            { "dirtrally2", "DiRT Rally 2.0" },
+            { "WRC", "EA SPORTS WRC" },
+            { "F1_24", "F1 24" },
+            { "F1_25", "F1 25" },
+            { "ForzaHorizon5", "Forza Horizon 5" },
+            { "eurotrucks2", "Euro Truck Simulator 2" },
+            { "amtrucks", "American Truck Simulator" },
+            { "RichardBurnsRally_SSE", "Richard Burns Rally" },
+        };
+
         public static WheelBase FindBase(int vid, int pid)
         {
             if (vid != Vendor) return null;

@@ -21,6 +21,7 @@ The tools in `tools\` collect the values you need. All of them only read from th
 | `tools\list-devices.ps1` | Product ID, firmware, HID report sizes, driver settings key, USB instance IDs |
 | `tools\query-wheel.exe` (build with `tools\build-tools.cmd`) | Rim code, wheel ID, base and product codes from Thrustmaster's driver |
 | `tools\record-buttons.ps1` | Which button number each physical button sends |
+| `tools\check-ffb-users.ps1` | Which programs (games) use the wheel's force feedback, to add a game to `Devices.KnownGames` |
 
 Run the PowerShell tools with `powershell -ExecutionPolicy Bypass -File tools\<name>.ps1`.
 

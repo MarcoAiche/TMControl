@@ -16,11 +16,19 @@ namespace TMControl
     {
         static volatile int code = -1;
         public const int NoRim = -2;
-        static volatile bool poke = true; // identify once at startup
+        // No automatic query at startup: the main window pokes once it knows no game is running, because the
+        // query briefly takes the wheel and that wipes the force-feedback effects of a running game.
+        static volatile bool poke = false;
         static Thread worker;
         static DateTime pokedAt = DateTime.MinValue;
         static IntPtr ownerWindow;
         public static int LastRaw = -1; // last value the driver returned, for diagnostics
+
+        /// <summary>
+        /// True if the last query could not take the wheel because another program (a game) holds it exclusively.
+        /// Cleared by the next successful query.
+        /// </summary>
+        public static volatile bool HeldByOtherApp;
 
         public static int Code { get { return code; } }
 
@@ -87,7 +95,9 @@ namespace TMControl
                     Fn<PtrD>(dev, 11)(dev, fmt);
                     IntPtr wnd = ownerWindow != IntPtr.Zero ? ownerWindow : GetDesktopWindow();
                     if (Fn<CoopD>(dev, 13)(dev, wnd, 0x1 | 0x8) != 0) return -1;     // EXCLUSIVE | BACKGROUND
-                    if (Fn<VoidD>(dev, 7)(dev) != 0) return -1;                     // e.g. a game holds the wheel
+                    int acq = Fn<VoidD>(dev, 7)(dev);
+                    HeldByOtherApp = acq == unchecked((int)0x80070005);           // DIERR_OTHERAPPHASPRIO: a game has it
+                    if (acq != 0) return -1;
                     try
                     {
                         // DIEFFESCAPE { dwSize, dwCommand, lpvInBuffer, cbInBuffer, lpvOutBuffer, cbOutBuffer } (x64)

@@ -22,6 +22,7 @@ TMControl\
     list-devices.ps1        lists connected Thrustmaster devices: PID, firmware, reports, driver settings
     record-buttons.ps1      records which button number each physical button sends
     query-wheel.cs          asks the driver for rim code / wheel IDs (build with build-tools.cmd)
+    check-ffb-users.ps1     shows which programs use the wheel's force feedback (for game detection)
   docs\
     HOW-IT-WORKS.md         this file
     ADDING-DEVICES.md       adding rims and other wheel bases
@@ -53,32 +54,44 @@ Thrustmaster's kernel driver (`tmhidusb.sys`) keeps the wheel settings in
 The driver only loads these when the device starts, and its in-memory values are what games and
 Thrustmaster's panel use. So **Apply to wheel** does two things:
 
-1. Sends rotation, overall strength and auto-center straight to the base so they take effect at once
+1. Sends the rotation straight to the base so the new lock angle can be felt at once
    (`Hid.cs`, HID output report `0x60`).
 2. Relaunches `TMControl.exe --apply …` elevated, which writes the registry values and restarts the
-   wheel with `pnputil /restart-device` so the driver loads them. When the wheel reconnects, the app
-   sends its settings again.
+   wheel with `pnputil /restart-device` so the driver loads them.
+
+The driver also owns the force-feedback state. While no program uses force feedback, it applies its
+default spring (the resistance you feel after plugging the wheel in). It switches the spring off while a
+game or Thrustmaster's panel uses force feedback, and back on when they release it. TM Control leaves this
+to the driver: its force tests and rim check go through DirectInput like Thrustmaster's panel, and it sends
+no force-feedback commands of its own.
 
 Writing only the registry while Thrustmaster's panel is open does not work: the panel writes its own
 (old) values back when you click OK.
 
 ## Direct commands (HID output report 0x60, 63 data bytes)
 
-Formats from the open-source Linux driver [hid-tmff2](https://github.com/Kimplul/hid-tmff2), confirmed on a T300 RS GT:
+Formats from the open-source Linux driver [hid-tmff2](https://github.com/Kimplul/hid-tmff2), confirmed on a T300 RS GT.
+TM Control only uses the rotation command:
 
-| Command | Bytes |
-|---|---|
-| Open force feedback (needed before gain / spring work) | `01 05` |
-| Rotation | `08 11` + degrees × 60 (little endian) |
-| Overall gain | `02` + gain (0–255) |
-| Auto-center | `08 04 01 00`, then `08 03` + strength (little endian, 0–65535) |
+| Command | Bytes | Used |
+|---|---|---|
+| Rotation | `08 11` + degrees × 60 (little endian) | yes |
+| Open force feedback | `01 05` | no |
+| Close force feedback | `01 00` | no |
+| Overall gain | `02` + gain (0–255) | no |
+| Auto-center | `08 04 01 00`, then `08 03` + strength (little endian, 0–65535) | no |
 
+The unused commands do work on the base, but they bypass Thrustmaster's driver. Earlier versions sent
+open, gain and auto-center directly; afterwards the driver's default spring never came back and games
+had no force feedback until the wheel was reconnected.
 ## Rim detection
 
 Thrustmaster's DirectInput driver (`tmpid.dll`) answers private `Escape` calls. Command `0x1003`
 (`ESCAPE_CMD_GET_DEFAULT_RIM_CODE`) returns the mounted rim: `0` none, `6` T300 RS GT rim, `9` TM Open Wheel.
-It needs an exclusive acquire, so the app only asks at startup, on reload, on reconnect and when its
-window is activated. `tools\query-wheel.exe` prints this and the other read-only IDs:
+It needs an exclusive acquire, so the app only asks when it starts (also after reload) and when the wheel
+reconnects, and never while a game runs (see below). If the rim is still unknown and no game is detected,
+it asks again at most every 8 seconds, so the rim appears once a game is closed.
+`tools\query-wheel.exe` prints this and the other read-only IDs:
 
 | Escape command | Name in tmpid.dll |
 |---|---|
@@ -91,6 +104,31 @@ window is activated. `tools\query-wheel.exe` prints this and the other read-only
 | `0x100C` | `GET_PRODUCT_CODE` |
 | `0x1010` | `GET_SERIAL_NUMBER` (internal ID, not the S/N printed in Thrustmaster's panel) |
 | `0x1019` | `GET_RIM_FW_VERSION` |
+
+## Running games
+
+Taking the wheel through DirectInput, even for a moment (rim check, force tests), wipes the force-feedback
+effects of a game that is running at that time, and games don't load them again. Apply reconnects the wheel,
+which has the same effect. So TM Control stays away from the wheel while a game runs.
+
+A game is detected in two ways, checked about every 2 seconds:
+
+1. **By program name** (`Devices.KnownGames` in `src/Devices.cs`, e.g. `Le Mans Ultimate`). Games can't be
+   inspected directly: Le Mans Ultimate's process is protected by its anti-cheat, and the driver's
+   `NumFFBInstances` value stays 0 while games run, so neither can be used.
+2. **By the wheel being held:** if the rim check finds the wheel held exclusively by another program
+   (`DIERR_OTHERAPPHASPRIO`), that program counts as a game.
+
+While a game is detected, TM Control:
+
+- greys out the Wheel, Force strength, Pedal mode and force test cards ("In use by Le Mans Ultimate"),
+- hides **Apply to wheel**,
+- doesn't start the force tests and skips the rim check.
+
+Reading steering, pedals and buttons (winmm joystick API) never affects force feedback and keeps working.
+
+`tools\check-ffb-users.ps1` shows which programs have Thrustmaster's force-feedback driver (`tmpid.dll`)
+loaded and which can't be inspected; it was used to find out how Le Mans Ultimate behaves.
 
 ## Button test
 

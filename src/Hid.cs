@@ -87,27 +87,15 @@ namespace TMControl
             return null;
         }
 
-        // The base ignores strength and spring commands until force feedback is opened (confirmed on firmware 34).
-        public static readonly byte[] Open = { 0x01, 0x05 };
-
+        // Only the rotation command is sent directly. hid-tmff2 also documents open (01 05), close (01 00),
+        // gain (02 ..) and auto-center (08 04 / 08 03), but sending those past Thrustmaster's driver leaves the
+        // base out of sync with the driver: its idle spring never comes back and games get no force feedback.
+        // Strength and auto-center are therefore only set through the driver (DriverCfg + wheel restart).
         /// <summary>Rotation (lock) angle: 08 11 + degrees*60 (little endian). Confirmed on firmware 34.</summary>
         public static byte[] Range(int degrees)
         {
             int v = Math.Max(40, Math.Min(1080, degrees)) * 60;
             return new byte[] { 0x08, 0x11, (byte)(v & 0xFF), (byte)(v >> 8) };
-        }
-
-        /// <summary>Overall force gain 0..10000 as one byte: 02 + gain.</summary>
-        public static byte[] Gain(int gain10000)
-        {
-            return new byte[] { 0x02, (byte)Math.Round(Math.Max(0, Math.Min(10000, gain10000)) / 10000.0 * 255) };
-        }
-
-        /// <summary>Auto-center spring: enable (08 04 01 00) then strength (08 03 + value LE); strength 0 = by the game.</summary>
-        public static byte[][] AutoCenter(bool byWheel, int strength10000)
-        {
-            int v = byWheel ? (int)Math.Round(Math.Max(0, Math.Min(10000, strength10000)) / 10000.0 * 0xFFFF) : 0;
-            return new[] { new byte[] { 0x08, 0x04, 0x01, 0x00 }, new byte[] { 0x08, 0x03, (byte)(v & 0xFF), (byte)(v >> 8) } };
         }
     }
 }
