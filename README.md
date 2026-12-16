@@ -14,11 +14,11 @@
 
 | Wheel settings | Testing |
 | --- | --- |
-| 🔄 Rotation range from 40° to 1080° | 🎯 Live steering angle with a drawing of the mounted rim |
-| 💪 Overall force strength and detailed gains | 🦶 Pedal bars with peak hold and a 5-second trace |
-| 🧲 Auto-center by the game or by the wheel | 🔘 Button test that lights up the pressed button on the rim |
-| ⚡ Boost (constant + spring) | 📳 Thrustmaster's 12 force-feedback test effects |
-| 🦶 Separate or combined pedals | 🛞 Detects which rim is mounted |
+| Rotation range from 40° to 1080° | Live steering angle with a drawing of the mounted rim |
+| Overall force strength and detailed gains | Pedal bars with peak hold and a 5-second trace |
+| Auto-center by the game or by the wheel | Button test that lights up the pressed button on the rim |
+| Boost (constant + spring) | Thrustmaster's 12 force-feedback test effects |
+| Separate or combined pedals | Detects which rim is mounted |
 
 TM Control replaces Thrustmaster's old control panel, so you no longer need Windows' "Game Controllers"
 dialog. Settings are saved in Thrustmaster's driver, so games use them too. The app has a dark and a light mode.

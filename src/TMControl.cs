@@ -11,6 +11,13 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
+[assembly: System.Reflection.AssemblyTitle("TM Control")]
+[assembly: System.Reflection.AssemblyProduct("TM Control")]
+[assembly: System.Reflection.AssemblyDescription("Unofficial control panel for the Thrustmaster T300 RS wheel base")]
+[assembly: System.Reflection.AssemblyCopyright("MIT License")]
+[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
+
 namespace TMControl
 {
     /// <summary>Win32 imports: the classic winmm joystick API (live input), DWM dark title bar and DPI awareness.</summary>
