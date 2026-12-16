@@ -10,6 +10,8 @@ TMControl\
   build.cmd                 builds TMControl.exe
   src\
     TMControl.cs            window, pages, input loop, drawing, rim table (images + button positions)
+    TelemetryPage.cs        Telemetry page (recording, graphs) and Settings page
+    Telemetry.cs            recordings (samples, CSV files) and keybinds
     Devices.cs              supported wheel bases and rim names
     DriverCfg.cs            settings stored by Thrustmaster's driver (registry) + elevated "--apply" helper
     Hid.cs                  direct HID commands to the base (rotation, gain, auto-center) + firmware version
@@ -149,6 +151,24 @@ recorded on real rims with `tools\record-buttons.ps1`:
 one at a time: the base only has a few effect slots. Effects play while the Forces page is open and
 the window is active, then the wheel is released for games.
 
+## Telemetry recording
+
+While a recording runs, the input loop stores one sample per tick (about every 15 ms): time since the
+start, clutch, brake and throttle in percent and the steering angle in degrees. It only reads the wheel
+through winmm, like the Dashboard, so it never takes the wheel from a game.
+
+- **Start and stop:** the Record button or the keybinds from the Settings page. A keybind is a keyboard
+  key (read with `GetAsyncKeyState`), a wheel button or a D-pad direction, so it also works while a game
+  has the focus. If both keybinds are the same, that one toggles. Stored as `key:120`, `btn:3` or `pov:9000`.
+- **Graphs:** pedals are always 0-100 %, steering always ±half the rotation set when recording. Mouse
+  wheel zooms around the cursor, dragging and Shift + wheel (or a horizontal wheel) scroll in time. Dense
+  data is drawn as a min/max pair per pixel column, so short peaks stay visible.
+- **Files:** recordings are saved as CSV in `%APPDATA%\TMControl\recordings` (`yyyy-MM-dd_HH-mm-ss.csv`):
+  a few `# key=value` header lines (start time, rotation, pedal mode, duration), then
+  `time_s,clutch_pct,brake_pct,throttle_pct,steering_deg`. Delete moves the file to the Recycle Bin.
+- **Sound:** the start and stop tones are short WAVs played through normal audio output. The legacy
+  `Console.Beep` device is avoided: it can look like a device change to games.
+
 ## Versions (About page)
 
 - Package: uninstall entry "FFB Racing Wheel drivers", `DisplayVersion`
@@ -159,5 +179,8 @@ The serial number shown by Thrustmaster's panel is not available through any doc
 
 ## Settings files
 
-App settings (theme etc.) are stored in `%APPDATA%\TMControl\settings.ini`. Wheel settings live in the
-driver (see above).
+App settings (theme, accent color, recording keybinds and options, graph time window) are stored in
+`%APPDATA%\TMControl\settings.ini`. Wheel settings live in the driver (see above).
+
+`TMControl.exe --page N` opens a page directly (0 Dashboard, 1 Steering, 2 Pedals, 3 Buttons, 4 Forces,
+5 About, 6 Telemetry, 7 Settings), e.g. for screenshots.

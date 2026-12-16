@@ -15,8 +15,8 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyProduct("TM Control")]
 [assembly: System.Reflection.AssemblyDescription("Unofficial control panel for the Thrustmaster T300 RS wheel base")]
 [assembly: System.Reflection.AssemblyCopyright("MIT License")]
-[assembly: System.Reflection.AssemblyVersion("1.0.1.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
 
 namespace TMControl
 {
@@ -148,7 +148,7 @@ namespace TMControl
 
     // ------------------------------------------------------------------ settings
     /// <summary>
-    /// App-only settings in %APPDATA%\TMControl\settings.ini (theme, display range when no driver is present).
+    /// App-only settings in %APPDATA%\TMControl\settings.ini (theme, accent, recording keybinds, display range when no driver is present).
     /// Everything that affects the wheel itself lives in Thrustmaster's driver, see <see cref="DriverCfg"/>.
     /// </summary>
     class Settings
@@ -161,6 +161,11 @@ namespace TMControl
         public int[] PedalAxis = { 2, 1, 3 };          // clutch, brake, throttle
         public float[] Rest = { 1, 1, 1 }, Full = { 0, 0, 0 };
         public string ShifterName = "";
+        // app preferences (Settings page)
+        public string StartBind = "key:120", StopBind = "key:121";   // F9 starts, F10 stops a recording
+        public int Accent = 0xB61705;
+        public bool AutoSave = true, Sound = true;
+        public float ViewSeconds = 30;                                  // visible time window of the telemetry graphs
 
         static string PathFile
         {
@@ -182,7 +187,9 @@ namespace TMControl
                 var lines = new List<string>
                 {
                     "range=" + Range, "center=" + Center.ToString(Inv), "wheelAxis=" + WheelAxis,
-                    "invert=" + Invert, "dark=" + Dark, "shifter=" + ShifterName
+                    "invert=" + Invert, "dark=" + Dark, "shifter=" + ShifterName,
+                    "startBind=" + StartBind, "stopBind=" + StopBind, "accent=" + Accent.ToString("X6"),
+                    "autoSave=" + AutoSave, "sound=" + Sound, "viewSeconds=" + ViewSeconds.ToString(Inv)
                 };
                 for (int i = 0; i < 3; i++)
                     lines.Add(string.Format(Inv, "pedal{0}={1},{2},{3}", i, PedalAxis[i], Rest[i], Full[i]));
@@ -209,6 +216,12 @@ namespace TMControl
                         case "invert": s.Invert = bool.Parse(v); break;
                         case "dark": s.Dark = bool.Parse(v); break;
                         case "shifter": s.ShifterName = v; break;
+                        case "startBind": s.StartBind = v; break;
+                        case "stopBind": s.StopBind = v; break;
+                        case "accent": s.Accent = int.Parse(v, NumberStyles.HexNumber); break;
+                        case "autoSave": s.AutoSave = bool.Parse(v); break;
+                        case "sound": s.Sound = bool.Parse(v); break;
+                        case "viewSeconds": s.ViewSeconds = float.Parse(v, Inv); break;
                         default:
                             if (k.StartsWith("pedal"))
                             {
@@ -244,7 +257,9 @@ namespace TMControl
         public static Color Muted { get { return M(0x8F897C, 0x7B8392); } }
         public static Color WheelBody { get { return M(0x23262C, 0x3B414C); } }
         public static Color Hub { get { return M(0x30343B, 0x2A2F38); } }
-        public static readonly Color Accent = C(0xB61705);   // racing red
+        public static Color Accent = C(0xB61705);            // racing red by default, chosen on the Settings page
+        public static Color AccentHover { get { return Color.FromArgb(255, Math.Min(255, Accent.R + 24), Math.Min(255, Accent.G + 20), Math.Min(255, Accent.B + 14)); } }
+        public static void SetAccent(int rgb) { Accent = C(rgb); }
         public static readonly Color Accent2 = C(0xE0442C);  // lighter red for the logo's third bar and notes
         public static readonly Color[] Pedal = { C(0x8B7CFF), C(0xFF3D55), C(0x22C97A) };
         public static readonly Color Good = C(0x22C97A);
@@ -261,14 +276,19 @@ namespace TMControl
     // ------------------------------------------------------------------ main window
     /// <summary>
     /// The main window. A 15 ms timer (<see cref="Tick"/>) polls the wheel and repaints; <see cref="OnPaint"/> draws
-    /// the sidebar and the current page. Pages: 0 Dashboard, 1 Steering, 2 Pedals, 3 Buttons, 4 Forces, 5 About.
+    /// the sidebar and the current page. Pages: 0 Dashboard, 1 Steering, 2 Pedals, 3 Buttons, 4 Forces, 5 About,
+    /// 6 Telemetry, 7 Settings (the last two live in TelemetryPage.cs).
     /// Wheel settings follow the pattern applied (what the driver holds) / pending (edited in the UI) /
     /// live (last values sent to the base); "Apply to wheel" appears while pending differs from applied.
     /// </summary>
-    class MainForm : Form
+    partial class MainForm : Form
     {
         const float RAIL = 236;
-        static readonly string[] PageNames = { "Dashboard", "Steering", "Pedals", "Buttons", "Forces", "About" };
+        static readonly string[] PageNames = { "Dashboard", "Steering", "Pedals", "Buttons", "Forces", "About", "Telemetry", "Settings" };
+        // sidebar order; -1 = divider between groups
+        static readonly int[] RailOrder = { 0, -1, 1, 2, 3, 4, -1, 6, -1, 7, 5 };
+        /// <summary>Pages that work without a wheel: Dashboard, About, Telemetry (saved recordings) and Settings.</summary>
+        static bool FreePage(int p) { return p == 0 || p == 5 || p == 6 || p == 7; }
 
         static readonly string[] PedalNames = { "Clutch", "Brake", "Throttle" };
         static readonly int[] RangePresets = { 270, 540, 720, 900, 1080 };
@@ -285,6 +305,7 @@ namespace TMControl
         Joy wheel;
         DateTime lastScan = DateTime.MinValue;
         int page;
+        public int StartPage { set { if (value >= 0 && value < PageNames.Length) page = value; } }
         float scale = 1, W, H;
 
         readonly List<Hit> hits = new List<Hit>();
@@ -329,6 +350,9 @@ namespace TMControl
             applied = DriverCfg.Load(); pending = applied.Clone();
             if (applied.Available) set.Range = applied.Angle;
             T.Dark = set.Dark ? 1 : 0;
+            T.SetAccent(set.Accent);
+            recordings = Recording.ListSaved();
+            view = recordings.Count > 0 ? recordings[0] : null;   // newest recording
             BackColor = T.Bg;
             Rim.SetWindow(Handle);
             Rim.Start();
@@ -346,6 +370,7 @@ namespace TMControl
         // Per-monitor DPI: re-scale when the window moves to a display with different scaling.
         protected override void WndProc(ref Message m)
         {
+            if (TelemetryWndProc(ref m)) return;
             const int WM_DPICHANGED = 0x02E0;
             if (m.Msg == WM_DPICHANGED)
             {
@@ -412,7 +437,7 @@ namespace TMControl
             else if (ffb.Ready || ffbTried) { ffb.Dispose(); ffbTried = false; playing = -1; }
 
             // the base forgets strength/auto-center when it restarts, so send the saved settings once per connection
-            if (wheel == null) { sentOnConnect = false; if (!applying && page != 5) page = 0; }
+            if (wheel == null) { sentOnConnect = false; if (!applying && !FreePage(page)) page = 0; }
             // wheel (re)connected or app started: check for a running game first, and only then ask for the rim
             else if (!sentOnConnect) { sentOnConnect = true; CheckGame(true); if (!knownGame) { rimAskedAt = DateTime.Now; Rim.Poke(); } }
             if (wheel != null)
@@ -426,6 +451,7 @@ namespace TMControl
                 }
                 prevButtons = wheel.Buttons;
             }
+            TelemetryTick();
             if (playing >= 0 && (DateTime.Now - playedAt).TotalSeconds > 2.5) playing = -1;
 
             if (applyResult >= 0)
@@ -456,7 +482,7 @@ namespace TMControl
             ffbTried = false;
         }
 
-        protected override void OnFormClosed(FormClosedEventArgs e) { ReleaseWheel(); base.OnFormClosed(e); }
+        protected override void OnFormClosed(FormClosedEventArgs e) { StopRecording(); ReleaseWheel(); base.OnFormClosed(e); }
 
         /// <summary>
         /// Sends only the rotation straight to the base, so the new lock angle can be felt at once. Everything else
@@ -534,6 +560,7 @@ namespace TMControl
         void ReloadApp()
         {
             set.Save();
+            StopRecording();
             ReleaseWheel();
             try { System.Diagnostics.Process.Start(Application.ExecutablePath); } catch { Toast("Reload failed"); return; }
             Application.Exit();
@@ -630,17 +657,19 @@ namespace TMControl
                 Invalidate();
                 return;
             }
+            if (TelemetryMouseDown(p)) Invalidate();
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             mouse = Logical(e.Location);
+            if (TelemetryMouseMove(mouse)) return;
             if (dragging != null) { dragging.Drag(Util.Clamp((mouse.X - dragging.R.X) / dragging.R.Width, 0, 1)); return; }
             bool over = hits.Exists(h => h.R.Contains(mouse));
             Cursor = over ? Cursors.Hand : Cursors.Default;
         }
 
-        protected override void OnMouseUp(MouseEventArgs e) { dragging = null; }
+        protected override void OnMouseUp(MouseEventArgs e) { dragging = null; panning = false; }
 
         void OnClick(RectangleF r, Action a) { hits.Add(new Hit { R = r, Click = a }); }
         bool Hover(RectangleF r) { return r.Contains(mouse); }
@@ -737,7 +766,7 @@ namespace TMControl
         void Button(Graphics g, RectangleF r, string text, bool primary, Action click)
         {
             bool hov = Hover(r);
-            if (primary) Fill(g, r, 10, hov ? Color.FromArgb(255, 206, 36, 18) : T.Accent);
+            if (primary) Fill(g, r, 10, hov ? T.AccentHover : T.Accent);
             else { Fill(g, r, 10, hov ? T.Panel2 : T.Panel); Stroke(g, r, 10, T.Line, 1.2f); }
             StrC(g, text, fNav, primary ? Color.White : T.Text, r);
             OnClick(r, click);
@@ -788,9 +817,11 @@ namespace TMControl
                 case 2: PagePedals(g, c); break;
                 case 3: PageButtons(g, c); break;
                 case 4: PageForces(g, c); break;
+                case 6: PageTelemetry(g, c); break;
+                case 7: PageSettings(g, c); break;
                 default: PageAbout(g, c); break;
             }
-            if (NoWheel && page != 5)
+            if (NoWheel && page != 5 && page != 6 && page != 7) // Dashboard shows the overlay; About, Telemetry and Settings stay usable
             {
                 // grey out the page and block its controls until the wheel is back
                 hits.RemoveRange(h0, hits.Count - h0);
@@ -820,16 +851,31 @@ namespace TMControl
             else { Fill(g, tile, 19, T.Accent); StrC(g, "TM", fTileLogo, Color.White, tile); }
             TextOnLine(g, "Control", fLogo, T.Text, tile.Right + 10, tile.Y + tile.Height / 2, false); // centred on the logo
 
-            for (int i = 0; i < PageNames.Length; i++)
+            float ny = 100;
+            foreach (int i in RailOrder)
             {
-                var r = new RectangleF(16, 108 + i * 52, RAIL - 32, 44);
-                bool on = page == i, off = NoWheel && i != 0 && i != 5;
+                if (i < 0)
+                {
+                    // divider between groups
+                    using (var p = new Pen(T.Line)) g.DrawLine(p, 28, ny + 7.5f, RAIL - 28, ny + 7.5f);
+                    ny += 16;
+                    continue;
+                }
+                var r = new RectangleF(16, ny, RAIL - 32, 42);
+                ny += 46;
+                bool on = page == i, off = NoWheel && !FreePage(i);
                 if (on) Fill(g, r, 12, T.Panel2);
                 else if (!off && Hover(r)) Fill(g, r, 12, Alpha(T.Panel2, 140));
-                if (on) Fill(g, new RectangleF(r.X, r.Y + 11, 4, 22), 2, off ? T.Muted : T.Accent);
+                if (on) Fill(g, new RectangleF(r.X, r.Y + 10, 4, 22), 2, off ? T.Muted : T.Accent);
                 Color ic = off ? Alpha(T.Muted, 90) : on ? T.Accent : T.Muted;
-                DrawIcon(g, i, r.X + 18, r.Y + 12, ic);
-                Str(g, PageNames[i], fNav, off ? Alpha(T.Muted, 90) : on ? T.Text : T.Muted, r.X + 50, r.Y + 11);
+                DrawIcon(g, i, r.X + 18, r.Y + 11, ic);
+                Str(g, PageNames[i], fNav, off ? Alpha(T.Muted, 90) : on ? T.Text : T.Muted, r.X + 50, r.Y + 10);
+                if (i == 6 && rec != null)
+                {
+                    // recording indicator next to "Telemetry"
+                    bool blink = DateTime.Now.Millisecond < 600;
+                    using (var b = new SolidBrush(blink ? T.Accent : Alpha(T.Accent, 90))) g.FillEllipse(b, r.Right - 26, r.Y + 16, 10, 10);
+                }
                 int idx = i;
                 if (!off) OnClick(r, () => page = idx);
             }
@@ -855,9 +901,11 @@ namespace TMControl
 
             var tr = new RectangleF(RAIL - 28 - 46, H - 52, 46, 26);
             Str(g, "Dark mode", fNav, T.Text, 66, H - 50);
-            Toggle(g, tr, set.Dark, T.Dark, () => { set.Dark = !set.Dark; set.Save(); ApplyTitleBar(); });
-            OnClick(new RectangleF(62, H - 56, RAIL - 82, 34), () => { set.Dark = !set.Dark; set.Save(); ApplyTitleBar(); });
+            Toggle(g, tr, set.Dark, T.Dark, ToggleDark);
+            OnClick(new RectangleF(62, H - 56, RAIL - 82, 34), ToggleDark);
         }
+
+        void ToggleDark() { set.Dark = !set.Dark; set.Save(); ApplyTitleBar(); }
 
         void DeviceLine(Graphics g, float y, string what, Joy j)
         {
@@ -915,6 +963,19 @@ namespace TMControl
                         g.DrawBezier(p, x, y + 10, x + 4, y + 1, x + 6, y + 1, x + 10, y + 10);
                         g.DrawBezier(p, x + 10, y + 10, x + 14, y + 19, x + 16, y + 19, x + 20, y + 10);
                         g.DrawLine(p, x + 2, y + 18, x + 18, y + 2);
+                        break;
+                    case 6: // telemetry: chart line with a record dot
+                        g.DrawLine(p, x + 1, y + 19, x + 19, y + 19);
+                        g.DrawLines(p, new[] { new PointF(x + 1, y + 15), new PointF(x + 6, y + 9), new PointF(x + 10, y + 13), new PointF(x + 15, y + 5) });
+                        g.FillEllipse(b, x + 15.5f, y + 0.5f, 5, 5);
+                        break;
+                    case 7: // settings: gear
+                        g.DrawEllipse(p, x + 6, y + 6, 8, 8);
+                        for (int k = 0; k < 8; k++)
+                        {
+                            double a = k * Math.PI / 4;
+                            g.DrawLine(p, x + 10 + (float)Math.Cos(a) * 6.5f, y + 10 + (float)Math.Sin(a) * 6.5f, x + 10 + (float)Math.Cos(a) * 9.5f, y + 10 + (float)Math.Sin(a) * 9.5f);
+                        }
                         break;
                     default: // info
                         g.DrawEllipse(p, x, y, 20, 20);
@@ -1572,7 +1633,10 @@ namespace TMControl
             if (!pm) try { Native.SetProcessDPIAware(); } catch { }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
-            Application.Run(new MainForm());
+            var form = new MainForm();
+            // "--page N" opens a page directly (0 Dashboard ... 6 Telemetry, 7 Settings), e.g. for screenshots
+            int startPage; if (args.Length > 1 && args[0] == "--page" && int.TryParse(args[1], out startPage)) form.StartPage = startPage;
+            Application.Run(form);
             return 0;
         }
     }

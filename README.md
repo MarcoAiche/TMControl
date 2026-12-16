@@ -21,6 +21,13 @@
 | Separate or combined pedals | Detects which rim is mounted |
 | Locked while a game runs, so nothing disturbs its force feedback | Works next to running games |
 
+| Telemetry | Settings |
+| --- | --- |
+| Records pedals and steering, started and stopped by a keybind | Keybinds: keyboard key, wheel button or D-pad |
+| Pedals 0-100 % and steering ±half the rotation, with timestamps | Accent color and dark mode |
+| Zoom with the mouse wheel, drag to scroll | Start/stop sound, automatic saving |
+| Saved as CSV, also usable in Excel | Default graph time window |
+
 TM Control replaces Thrustmaster's old control panel, so you no longer need Windows' "Game Controllers"
 dialog. Settings are saved in Thrustmaster's driver, so games use them too. While a recognised game runs,
 TM Control locks its settings and doesn't touch the wheel. The app has a dark and a light mode.
@@ -97,6 +104,8 @@ Tested on one setup:
 | Boost | ✅ Thrustmaster's panel shows the applied value |
 | Force test effects | ✅ |
 | Force feedback in games with TM Control open | ✅ See tested games below |
+| Telemetry recording, graphs, zoom and scrolling | ✅ Also while Le Mans Ultimate runs |
+| Keybinds with wheel buttons | ✅ |
 | Buttons and D-pad on both rims | ✅ |
 | Rim detection (default rim, Open Wheel, no rim) | ✅ |
 | Versions on the About page | ✅ Match Thrustmaster's panel |
@@ -109,7 +118,7 @@ Tested on one setup:
 
 | Game | Status |
 | --- | --- |
-| Le Mans Ultimate (v1.5) | ✅ Force feedback works with TM Control open<br>✅ Starting TM Control while the game runs keeps the game's force feedback<br>✅ Settings are greyed out with "In use by Le Mans Ultimate"<br>⚠️ Rim shown again a few seconds after closing the game: not confirmed yet |
+| Le Mans Ultimate (v1.5) | ✅ Force feedback works with TM Control open<br>✅ Starting TM Control while the game runs keeps the game's force feedback<br>✅ Settings are greyed out with "In use by Le Mans Ultimate"<br>✅ Telemetry recording with wheel-button keybinds keeps force feedback<br>⚠️ Rim shown again a few seconds after closing the game: not confirmed yet |
 
 These games are also recognised by their program name, but haven't been tested: rFactor 2, Assetto Corsa,
 Assetto Corsa Competizione, Assetto Corsa EVO, iRacing, Automobilista 2, RaceRoom, Project CARS 2,
